@@ -7,6 +7,7 @@ use robotmk::{
     results::results_directory,
     section::{Host, Section, read},
 };
+use serde_json::Value;
 use std::env::{VarError, var};
 use std::fs::read_to_string;
 use std::io;
@@ -33,6 +34,36 @@ fn config_path_from_env() -> Result<Utf8PathBuf, String> {
         Err(VarError::NotUnicode(path)) => return Err(format!("Path {path:?} is not utf-8.")),
     };
     Ok(Utf8PathBuf::from(config_dir).join("robotmk.json"))
+}
+
+/// Replaces the secrets of the configuration, which Checkmk does not need, so they do not end up
+/// in the agent output.
+fn redact_secrets(raw: &str) -> serde_json::Result<String> {
+    const REDACTED: &str = "<redacted>";
+    let mut config: Value = serde_json::from_str(raw)?;
+    for plan in config
+        .get_mut("plan_groups")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(|group| group.get_mut("plans").and_then(Value::as_array_mut))
+        .flatten()
+    {
+        for variable in plan
+            .pointer_mut("/robot_config/environment_variables_rendered_obfuscated")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(value) = variable.get_mut("value") {
+                *value = REDACTED.into();
+            }
+        }
+    }
+    if let Some(password) = config.pointer_mut("/otlp_export/basic_auth/password") {
+        *password = REDACTED.into();
+    }
+    serde_json::to_string(&config)
 }
 
 fn report_config_section(section: &ConfigSection) {
@@ -78,11 +109,49 @@ fn main() {
             return;
         }
     };
-    report_config_section(&ConfigSection::FileContent(raw));
+    report_config_section(&ConfigSection::FileContent(
+        redact_secrets(&raw).expect("Unexpected error: configuration parsed before"),
+    ));
     let sections = read(
         results_directory(&config.runtime_directory),
         &Locker::new(&config_path, None),
     )
     .unwrap();
     print_sections(&sections, &mut io::stdout());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn redact_secrets_replaces_secret_environment_variables_and_password() {
+        let raw = json!({
+            "plan_groups": [{"plans": [{"robot_config": {
+                "environment_variables_rendered_obfuscated": [{"name": "PASSWORD", "value": "s3cret"}]
+            }}]}],
+            "otlp_export": {"host": "checkmk", "basic_auth": {"username": "robotmk", "password": "s3cret"}}
+        })
+        .to_string();
+
+        let redacted: Value = serde_json::from_str(&redact_secrets(&raw).unwrap()).unwrap();
+
+        assert_eq!(
+            redacted,
+            json!({
+                "plan_groups": [{"plans": [{"robot_config": {
+                    "environment_variables_rendered_obfuscated": [{"name": "PASSWORD", "value": "<redacted>"}]
+                }}]}],
+                "otlp_export": {"host": "checkmk", "basic_auth": {"username": "robotmk", "password": "<redacted>"}}
+            })
+        );
+    }
+
+    #[test]
+    fn redact_secrets_keeps_configuration_without_secrets() {
+        let raw = r#"{"runtime_directory":"/runtime","plan_groups":[],"otlp_export":null}"#;
+
+        assert_eq!(redact_secrets(raw).unwrap(), raw);
+    }
 }
