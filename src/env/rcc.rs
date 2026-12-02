@@ -165,6 +165,7 @@ impl RCCEnvironment {
         for (key, value) in command_spec.envs_rendered_plain {
             wrapped_spec.add_plain_env(key, value);
         }
+        wrapped_spec.envs_removed.extend(command_spec.envs_removed);
         for (key, value) in command_spec.envs_rendered_obfuscated {
             wrapped_spec.add_obfuscated_env(key, value);
         }

@@ -81,6 +81,7 @@ fn system_main() -> AnyhowResult<()> {
             cancellation_token: &thread_token,
             output_directory: &test_dir_path,
             resource_attributes: &[],
+            otlp_export: None,
         })
     });
     while !flag_file.exists() {
@@ -163,6 +164,7 @@ fn rcc_main(rcc_binary_path: Utf8PathBuf) -> AnyhowResult<()> {
             cancellation_token: &thread_token,
             output_directory: &test_dir_path,
             resource_attributes: &[],
+            otlp_export: None,
         })
     });
     while !flag_file.exists() {
@@ -248,6 +250,7 @@ fn micromamba_main(micromamba_binary_path: Utf8PathBuf) -> AnyhowResult<()> {
             cancellation_token: &thread_token,
             output_directory: &test_dir_path,
             resource_attributes: &[],
+            otlp_export: None,
         })
     });
     while !flag_file.exists() {

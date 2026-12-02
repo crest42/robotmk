@@ -1,12 +1,13 @@
 use crate::internal_config::{Plan, Source};
 use crate::logging::TIMESTAMP_FORMAT;
 use robotmk::config::PlanMetadata;
+use robotmk::otlp_export::OtlpExport;
 use robotmk::plans::{PlanRunSpec, run_attempts_with_rebot};
 use robotmk::results::{AttemptsConfig, PlanExecutionReport};
 
 use anyhow::Context;
 use jiff::Timestamp;
-use log::info;
+use log::{error, info};
 use robotmk::section::WritePiggybackSection;
 use robotmk::termination::{ContextUnrecoverable, Terminate};
 use std::fs::create_dir_all;
@@ -62,6 +63,15 @@ fn produce_plan_results(plan: &Plan) -> Result<PlanExecutionReport, Terminate> {
     create_dir_all(&output_directory).context(format!(
         "Failed to create directory for plan run: {output_directory}"
     ))?;
+    let otlp_export = plan.otlp_export.as_ref().and_then(|config| {
+        OtlpExport::prepare(config, &output_directory)
+            .context(format!(
+                "Plan {}: test results will not be sent to the data backend",
+                plan.id
+            ))
+            .inspect_err(|err| error!("{err:?}"))
+            .ok()
+    });
 
     let (attempt_reports, rebot) = run_attempts_with_rebot(&PlanRunSpec {
         robot: &plan.robot,
@@ -76,6 +86,7 @@ fn produce_plan_results(plan: &Plan) -> Result<PlanExecutionReport, Terminate> {
             plan.machine_id.as_deref(),
             &run_id,
         ),
+        otlp_export: otlp_export.as_ref(),
     })
     .map_err(|cancelled| cancelled.into())
     .context_unrecoverable("Received termination signal while running plan")?;

@@ -1,5 +1,6 @@
 use crate::command_spec::CommandSpec;
 use crate::env::{Environment, ResultCode};
+use crate::otlp_export::OtlpExport;
 use crate::results::{AttemptOutcome, AttemptReport, RebotOutcome};
 use crate::rf::rebot::Rebot;
 use crate::rf::robot::{Attempt, Robot};
@@ -23,6 +24,7 @@ pub struct PlanRunSpec<'a> {
     pub cancellation_token: &'a CancellationToken,
     pub output_directory: &'a Utf8Path,
     pub resource_attributes: &'a [(&'static str, String)],
+    pub otlp_export: Option<&'a OtlpExport>,
 }
 
 pub fn run_attempts_with_rebot(
@@ -91,11 +93,15 @@ fn run_attempt(
         cancellation_token,
         output_directory,
         resource_attributes,
+        otlp_export,
         ..
     } = spec;
     let log_message_start = format!("Plan {}, attempt {}", id, attempt.index);
     let mut command_spec = attempt.command_spec;
     set_resource_attributes(&mut command_spec, resource_attributes, attempt.index);
+    if let Some(otlp_export) = otlp_export {
+        otlp_export.set_variables(&mut command_spec);
+    }
 
     let run_outcome = match session
         .run(&RunSpec {
@@ -163,23 +169,18 @@ fn run_attempt(
 }
 
 /// Sets the resource attributes, replacing a variable of the same name configured for the plan:
-/// Checkmk joins the traces to the services by them. Windows compares variable names ignoring case.
+/// Checkmk joins the traces to the services by them.
 fn set_resource_attributes(
     command_spec: &mut CommandSpec,
     resource_attributes: &[(&'static str, String)],
     attempt: usize,
 ) {
-    command_spec.envs_rendered_obfuscated.retain(|(key, _)| {
-        if cfg!(windows) {
-            !key.eq_ignore_ascii_case(RESOURCE_ATTRIBUTES_ENV)
-        } else {
-            key != RESOURCE_ATTRIBUTES_ENV
-        }
-    });
-    command_spec.add_plain_env(
-        RESOURCE_ATTRIBUTES_ENV,
-        &render_resource_attributes(resource_attributes, attempt),
-    );
+    command_spec
+        .remove_env(RESOURCE_ATTRIBUTES_ENV)
+        .add_plain_env(
+            RESOURCE_ATTRIBUTES_ENV,
+            &render_resource_attributes(resource_attributes, attempt),
+        );
 }
 
 /// Renders the pairs and the attempt in the format of `OTEL_RESOURCE_ATTRIBUTES`.
@@ -200,7 +201,7 @@ fn render_resource_attributes(
 /// decoder strips it around a value.
 const ENCODED: &AsciiSet = &CONTROLS.add(b' ').add(b'%').add(b',').add(b'=');
 
-fn percent_encode(value: &str) -> String {
+pub(crate) fn percent_encode(value: &str) -> String {
     utf8_percent_encode(value, ENCODED).to_string()
 }
 

@@ -30,6 +30,7 @@ fn test_rebot_run() -> AnyhowResult<()> {
         cancellation_token: &CancellationToken::default(),
         output_directory: test_dir_path,
         resource_attributes: &[],
+        otlp_export: None,
     })?;
     assert_eq!(attempt_reports.len(), 1);
     let attempt_report = &attempt_reports[0];
@@ -61,6 +62,7 @@ fn test_timeout_process() -> AnyhowResult<()> {
         cancellation_token: &CancellationToken::default(),
         output_directory: test_dir_path,
         resource_attributes: &[],
+        otlp_export: None,
     })?;
     assert_eq!(attempt_reports.len(), 1);
     let attempt_report = &attempt_reports[0];
@@ -96,6 +98,7 @@ fn test_resource_attributes_reach_robot() -> AnyhowResult<()> {
         cancellation_token: &CancellationToken::default(),
         output_directory: test_dir_path,
         resource_attributes: &[("cmk.suite", "a, b=c 100%".into())],
+        otlp_export: None,
     })?;
     assert_eq!(attempt_reports.len(), 1);
     assert_eq!(attempt_reports[0].outcome, AttemptOutcome::AllTestsPassed);

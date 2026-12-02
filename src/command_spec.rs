@@ -9,6 +9,8 @@ pub struct CommandSpec {
     pub arguments: Vec<String>,
     pub envs_rendered_plain: Vec<(String, String)>,
     pub envs_rendered_obfuscated: Vec<(String, String)>,
+    /// Variables removed from the environment inherited from the scheduler
+    pub envs_removed: Vec<String>,
 }
 
 impl Display for CommandSpec {
@@ -37,6 +39,9 @@ impl From<&CommandSpec> for Command {
     fn from(command_spec: &CommandSpec) -> Self {
         let mut command = Self::new(&command_spec.executable);
         command.args(&command_spec.arguments);
+        for key in &command_spec.envs_removed {
+            command.env_remove(key);
+        }
         command.envs(
             command_spec
                 .envs_rendered_plain
@@ -61,6 +66,7 @@ impl CommandSpec {
             arguments: vec![],
             envs_rendered_plain: vec![],
             envs_rendered_obfuscated: vec![],
+            envs_removed: vec![],
         }
     }
 
@@ -84,6 +90,28 @@ impl CommandSpec {
     {
         self.envs_rendered_plain
             .push((key.as_ref().into(), value.as_ref().into()));
+        self
+    }
+
+    /// Removes the variable, whether configured or inherited from the scheduler.
+    pub fn clear_env(&mut self, key: &str) -> &mut Self {
+        self.remove_env(key);
+        self.envs_removed.push(key.into());
+        self
+    }
+
+    /// Removes the variable, whether plain or obfuscated. Windows compares variable names ignoring
+    /// case.
+    pub fn remove_env(&mut self, key: &str) -> &mut Self {
+        let other_key = |(other, _): &(String, String)| {
+            if cfg!(windows) {
+                !other.eq_ignore_ascii_case(key)
+            } else {
+                other != key
+            }
+        };
+        self.envs_rendered_plain.retain(other_key);
+        self.envs_rendered_obfuscated.retain(other_key);
         self
     }
 
@@ -118,6 +146,7 @@ mod tests {
                 String::from("value"),
             ],
             envs_rendered_plain: vec![("ROBOCORP_HOME".into(), "/opt/rc_home".into())],
+            envs_removed: vec![],
             envs_rendered_obfuscated: vec![("RCC_REMOTE_ORIGIN".into(), "http://1.com".into())],
         };
         let expected = "ROBOCORP_HOME=\"/opt/rc_home\" RCC_REMOTE_ORIGIN=*** \"/my/binary\" \"mandatory\" \"--flag\" \"--option\" \"value\"";
@@ -143,6 +172,7 @@ mod tests {
                 String::from("value"),
             ],
             envs_rendered_plain: vec![(String::from("plain_key"), String::from("plain_val"))],
+            envs_removed: vec![],
             envs_rendered_obfuscated: vec![(
                 String::from("obfuscated_key"),
                 String::from("obfuscated_val"),
@@ -167,6 +197,7 @@ mod tests {
                 executable: String::from("/my/binary"),
                 arguments: vec![],
                 envs_rendered_plain: vec![],
+                envs_removed: vec![],
                 envs_rendered_obfuscated: vec![],
             }
         )
@@ -178,6 +209,7 @@ mod tests {
             executable: String::from("/my/binary"),
             arguments: vec![],
             envs_rendered_plain: vec![],
+            envs_removed: vec![],
             envs_rendered_obfuscated: vec![],
         };
         command_spec.add_argument("arg");
@@ -187,6 +219,7 @@ mod tests {
                 executable: String::from("/my/binary"),
                 arguments: vec!["arg".into()],
                 envs_rendered_plain: vec![],
+                envs_removed: vec![],
                 envs_rendered_obfuscated: vec![],
             }
         );
@@ -218,6 +251,7 @@ mod tests {
             executable: String::from("/my/binary"),
             arguments: vec![],
             envs_rendered_plain: vec![],
+            envs_removed: vec![],
             envs_rendered_obfuscated: vec![],
         };
         command_spec.add_arguments(vec!["arg1", "arg2"]);
@@ -227,6 +261,7 @@ mod tests {
                 executable: String::from("/my/binary"),
                 arguments: vec!["arg1".into(), "arg2".into()],
                 envs_rendered_plain: vec![],
+                envs_removed: vec![],
                 envs_rendered_obfuscated: vec![],
             }
         );

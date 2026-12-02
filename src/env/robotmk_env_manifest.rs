@@ -52,6 +52,7 @@ mod tests {
                 executable: "echo".into(),
                 arguments: vec![],
                 envs_rendered_plain: vec![],
+                envs_removed: vec![],
                 envs_rendered_obfuscated: vec![],
             }
         );
@@ -70,6 +71,7 @@ mod tests {
                 executable: "exec".into(),
                 arguments: vec!["--arg".into(), "value".into()],
                 envs_rendered_plain: vec![],
+                envs_removed: vec![],
                 envs_rendered_obfuscated: vec![],
             }
         );

@@ -15,6 +15,36 @@ pub struct Config {
     pub rcc_config: RCCConfig,
     pub conda_config: CondaConfig,
     pub plan_groups: Vec<SequentialPlanGroup>,
+    #[serde(default)]
+    pub otlp_export: Option<OtlpExportConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct OtlpExportConfig {
+    pub protocol: OtlpExportProtocol,
+    pub host: String,
+    pub port: u16,
+    pub tls: Option<OtlpExportTls>,
+    pub basic_auth: Option<OtlpExportBasicAuth>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OtlpExportProtocol {
+    Http,
+    Grpc,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct OtlpExportTls {
+    /// None: the publicly trusted CAs verify the receiver
+    pub ca_certificate: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct OtlpExportBasicAuth {
+    pub username: String,
+    pub password: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

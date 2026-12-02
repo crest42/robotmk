@@ -5,6 +5,7 @@ pub mod env;
 pub mod fs;
 pub mod lock;
 pub mod machine_id;
+pub mod otlp_export;
 pub mod plans;
 pub mod results;
 pub mod rf;
