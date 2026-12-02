@@ -43,15 +43,21 @@ impl Robot {
     pub fn attempts<'a>(
         &'a self,
         output_directory: &'a Utf8Path,
+        listener: Option<&'a str>,
     ) -> impl Iterator<Item = Attempt> + 'a {
-        (1..(self.n_attempts_max + 1)).map(move |i| self.attempt(output_directory, i))
+        (1..(self.n_attempts_max + 1)).map(move |i| self.attempt(output_directory, i, listener))
     }
 
-    fn attempt(&self, output_directory: &Utf8Path, index: usize) -> Attempt {
+    fn attempt(
+        &self,
+        output_directory: &Utf8Path,
+        index: usize,
+        listener: Option<&str>,
+    ) -> Attempt {
         let output_xml_file = output_directory.join(format!("{index}.xml"));
         Attempt {
             index,
-            command_spec: self.command_spec(output_directory, &output_xml_file, index),
+            command_spec: self.command_spec(output_directory, &output_xml_file, index, listener),
             output_xml_file,
         }
     }
@@ -61,10 +67,16 @@ impl Robot {
         output_directory: &Utf8Path,
         output_xml_file: &Utf8Path,
         index: usize,
+        listener: Option<&str>,
     ) -> CommandSpec {
         let mut command_spec = CommandSpec::new(PYTHON_EXECUTABLE);
         command_spec.add_argument("-m").add_argument("robot");
         command_spec.add_arguments(&self.command_line_args);
+        if let Some(listener) = listener {
+            command_spec
+                .add_argument("--listener")
+                .add_argument(listener);
+        }
         if matches!(self.retry_strategy, RetryStrategy::Incremental) && index > 1 {
             command_spec
                 .add_argument("--rerunfailed")
@@ -260,6 +272,33 @@ mod tests {
     }
 
     #[test]
+    fn listener_is_passed_before_the_robot_target() {
+        let robot = Robot {
+            robot_target: "suite.robot".into(),
+            n_attempts_max: 1,
+            command_line_args: vec!["--suite".into(), "suite1".into()],
+            envs_rendered_obfuscated: vec![],
+            retry_strategy: RetryStrategy::Complete,
+        };
+        let output_directory = Utf8PathBuf::from("/tmp/plan/run");
+
+        let command_spec = robot.command_spec(
+            &output_directory,
+            &output_directory.join("1.xml"),
+            1,
+            Some("module.Listener"),
+        );
+
+        let arguments = &command_spec.arguments;
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["--listener", "module.Listener"])
+        );
+        assert_eq!(arguments.last().unwrap(), "suite.robot");
+    }
+
+    #[test]
     fn create_complete_command_spec() {
         // Assemble
         let robot = Robot {
@@ -295,7 +334,7 @@ mod tests {
             .add_argument("~/calculator_test/calculator.robot");
         // Act
         let command_spec =
-            robot.command_spec(&output_directory, &output_directory.join("1.xml"), 1);
+            robot.command_spec(&output_directory, &output_directory.join("1.xml"), 1, None);
         // Assert
         assert_eq!(command_spec, expected);
     }
@@ -334,7 +373,7 @@ mod tests {
             .add_argument("~/calculator_test/calculator.robot");
         // Act
         let command_spec =
-            robot.command_spec(&output_directory, &output_directory.join("1.xml"), 1);
+            robot.command_spec(&output_directory, &output_directory.join("1.xml"), 1, None);
         // Assert
         assert_eq!(command_spec, expected);
     }
@@ -368,7 +407,7 @@ mod tests {
             .add_argument("~/calculator_test/calculator.robot");
         // Act
         let command_spec =
-            robot.command_spec(&output_directory, &output_directory.join("2.xml"), 2);
+            robot.command_spec(&output_directory, &output_directory.join("2.xml"), 2, None);
         // Assert
         assert_eq!(command_spec, expected)
     }
@@ -386,7 +425,8 @@ mod tests {
             .command_spec(
                 &Utf8PathBuf::default(),
                 &Utf8PathBuf::default().join("out.xml"),
-                1
+                1,
+                None,
             )
             .envs_rendered_obfuscated,
             vec![("NAME".into(), "value".into())]
@@ -444,7 +484,7 @@ mod tests {
             output_xml_file: output_directory.join("2.xml"),
         };
         // Act
-        let attempts: Vec<Attempt> = robot.attempts(&output_directory).collect();
+        let attempts: Vec<Attempt> = robot.attempts(&output_directory, None).collect();
         // Assert
         assert_eq!(attempts, [first_attempt, second_attempt])
     }

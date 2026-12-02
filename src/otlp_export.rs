@@ -13,6 +13,9 @@ use camino::{Utf8Path, Utf8PathBuf};
 use std::fs::write;
 use std::net::Ipv6Addr;
 
+/// The listener of the Robotmk library, which the user installs into the environment of the plan.
+pub const LISTENER: &str = "RobotmkLibrary.instrumentation.listener.RobotmkListener";
+
 const PROTOCOL_ENV: &str = "OTEL_EXPORTER_OTLP_PROTOCOL";
 const ENDPOINT_ENV: &str = "OTEL_EXPORTER_OTLP_ENDPOINT";
 const CERTIFICATE_ENV: &str = "OTEL_EXPORTER_OTLP_CERTIFICATE";

@@ -1,6 +1,6 @@
 use crate::command_spec::CommandSpec;
 use crate::env::{Environment, ResultCode};
-use crate::otlp_export::OtlpExport;
+use crate::otlp_export::{LISTENER, OtlpExport};
 use crate::results::{AttemptOutcome, AttemptReport, RebotOutcome};
 use crate::rf::rebot::Rebot;
 use crate::rf::robot::{Attempt, Robot};
@@ -37,12 +37,14 @@ pub fn run_attempts_with_rebot(
         session,
         cancellation_token,
         output_directory,
+        otlp_export,
         ..
     } = spec;
     let mut attempt_reports = vec![];
     let mut output_paths: Vec<Utf8PathBuf> = vec![];
 
-    for attempt in robot.attempts(output_directory) {
+    // Without a prepared export, the listener would export to the default of the SDK
+    for attempt in robot.attempts(output_directory, otlp_export.map(|_| LISTENER)) {
         info!("Plan {id}: running attempt {}", attempt.index);
         let attempt_index = attempt.index;
         let starttime = Timestamp::now();
